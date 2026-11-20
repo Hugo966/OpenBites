@@ -21,7 +21,7 @@ function usesByFood(foods: FoodMap, menu: Menu) {
     for (const it of m.items) {
       const f = foods[it.foodId]
       if (!f || it.amount <= 0) continue
-      ;(uses[f.id] ??= []).push({ day, g: grams(f, it.amount) })
+      ;(uses[f.id] ??= []).push({ day, g: grams(f, it.amount, it.inGrams) })
     }
   }))
   return uses

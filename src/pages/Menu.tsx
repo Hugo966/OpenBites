@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DAY_TOLERANCE, dayTotal, dominantMacro, isFreeDay, itemMacros, MACROS, mealTotal, subtract, withinTolerance } from '../core/macros'
+import { DAY_TOLERANCE, dayTotal, dominantMacro, isFreeDay, itemMacros, labelMacros, MACROS, mealTotal, subtract, withinTolerance } from '../core/macros'
 import { analyzePackages } from '../core/packages'
 import type { DayType, Food, FoodMap, Macros, Meal, Menu } from '../core/types'
 import { useObjects } from '../db'
@@ -244,14 +244,22 @@ function MealCell({ title, meal, foods, wasteful, onAdd, onAdjust, onChange }: {
         ? <div className="free-label">{t.freeMeal}</div>
         : meal.items.map((it, i) => {
           const f = foods[it.foodId]
+          const units = !!f?.gramsPerUnit && !it.inGrams
           return (
             <div className="item" key={i}>
               <span className={`dot ${f ? dominantMacro(f.per100) : ''}`} />
               <span className={`item-name ${wasteful.has(it.foodId) ? 'warn' : ''}`}
                 title={wasteful.has(it.foodId) && f ? t.wasteTitle(f.name) : f?.name}>{f?.name ?? t.deletedFood}</span>
-              <AmountInput value={it.amount} step={f?.gramsPerUnit ? 1 : 5}
+              <AmountInput value={it.amount} step={units ? 1 : 5}
                 onChange={v => onChange(m => { m.items[i].amount = v })} />
-              <span className="unit">{f?.gramsPerUnit ? t.unit : 'g'}</span>
+              {f?.gramsPerUnit
+                ? <button className="unit switch" title={t.switchUnit} aria-label={t.switchUnit}
+                  onClick={() => onChange(m => {
+                    const x = m.items[i], g = f.gramsPerUnit!
+                    x.amount = units ? Math.round(x.amount * g) : Math.max(1, Math.round(x.amount / g))
+                    x.inGrams = units || undefined
+                  })}>{units ? t.unit : 'g'}</button>
+                : <span className="unit">g</span>}
               <span className="item-kcal">{r0(itemMacros(foods, it).kcal)}</span>
               <button className="remove" aria-label={t.removeX(f?.name ?? t.aFood)}
                 onClick={() => onChange(m => { m.items.splice(i, 1) })}><Icon n="close" size={14} /></button>
@@ -319,7 +327,7 @@ function FoodPicker({ open, foods, onPick, onCreate, onClose }: {
             <button onClick={() => onPick(f)}>
               <span className={`dot ${dominantMacro(f.per100)}`} />
               <span className="item-name">{f.name}</span>
-              <span className="muted">{t.kcalPer100(r0(f.per100.kcal))}{f.gramsPerUnit ? ` · ${t.perUnit(f.gramsPerUnit)}` : ''}</span>
+              <span className="muted">{f.perUnit && f.gramsPerUnit ? t.kcalPerUnit(r0(labelMacros(f).kcal), f.gramsPerUnit) : t.kcalPer100(r0(f.per100.kcal))}{f.gramsPerUnit && !f.perUnit ? ` · ${t.perUnit(f.gramsPerUnit)}` : ''}</span>
             </button>
           </li>
         ))}

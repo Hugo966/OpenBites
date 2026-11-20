@@ -203,6 +203,7 @@ label.check { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
 .amount { width: 56px; padding: 3px 6px; font-size: .85rem; text-align: right; border-radius: 8px; border-color: transparent; background: var(--bg); font-weight: 700; -moz-appearance: textfield; }
 .amount::-webkit-inner-spin-button { display: none; }
 .unit { width: 16px; color: var(--muted); font-size: .75rem; }
+.unit.switch { width: 20px; padding: 0; text-align: left; color: var(--accent); font-weight: 700; text-decoration: underline dotted; text-underline-offset: 2px; }
 .item-kcal { width: 34px; text-align: right; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .remove { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--muted); opacity: 0; }
 .item:hover .remove, .remove:focus-visible { opacity: 1; }

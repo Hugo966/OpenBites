@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { dominantMacro } from '../core/macros'
+import { dominantMacro, labelMacros } from '../core/macros'
 import type { Food } from '../core/types'
 import { useObjects } from '../db'
 import { r0 } from '../format'
@@ -12,12 +12,15 @@ const num = (f: FormData, k: string) => {
 }
 
 function readForm(f: FormData, id: string): Food {
-  const pkgGrams = num(f, 'pkgGrams'), daysOpen = num(f, 'daysOpen')
+  const pkgGrams = num(f, 'pkgGrams'), daysOpen = num(f, 'daysOpen'), gramsPerUnit = num(f, 'gramsPerUnit')
+  const perUnit = !!gramsPerUnit && f.get('perUnit') === 'on'
+  const to100 = (k: string) => (perUnit ? num(f, k)! * 100 / gramsPerUnit : num(f, k)!)
   return {
     id,
     name: (f.get('name') as string).trim(),
-    per100: { kcal: num(f, 'kcal')!, protein: num(f, 'protein')!, carbs: num(f, 'carbs')!, fat: num(f, 'fat')! },
-    gramsPerUnit: num(f, 'gramsPerUnit'),
+    per100: { kcal: to100('kcal'), protein: to100('protein'), carbs: to100('carbs'), fat: to100('fat') },
+    gramsPerUnit,
+    perUnit: perUnit || undefined,
     package: pkgGrams && daysOpen ? { grams: pkgGrams, daysOpen } : undefined,
     minGrams: num(f, 'minGrams'),
     maxGrams: num(f, 'maxGrams'),
@@ -41,6 +44,12 @@ export function FoodDialog({ food, onSave, onDelete, onClose }: {
 
   const f = food ?? {}
   const existing = f.id ? (f as Food) : null
+  // Checkbox state, reset whenever a different food is opened
+  const [toggled, setToggled] = useState<{ of: typeof food; on: boolean } | null>(null)
+  const perUnit = toggled?.of === food ? toggled.on : !!food?.perUnit
+  // Values as entered (per unit or per 100 g); rounded to hide float noise from the conversion
+  const shown = existing ? labelMacros(existing) : f.per100
+  const v = (k: keyof Food['per100']) => (shown ? Math.round(shown[k] * 100) / 100 : undefined)
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -58,16 +67,17 @@ export function FoodDialog({ food, onSave, onDelete, onClose }: {
           </div>
           <label>{t.name} <input name="name" required defaultValue={f.name} autoFocus={!f.name} /></label>
           <fieldset>
-            <legend>{t.per100Legend}</legend>
-            <label>kcal <input name="kcal" type="number" inputMode="decimal" step="any" min="0" required defaultValue={f.per100?.kcal} autoFocus={!!f.name && !existing} /></label>
-            <label className="protein">{t.macro.protein} <input name="protein" type="number" inputMode="decimal" step="any" min="0" required defaultValue={f.per100?.protein} /></label>
-            <label className="carbs">{t.macro.carbs} <input name="carbs" type="number" inputMode="decimal" step="any" min="0" required defaultValue={f.per100?.carbs} /></label>
-            <label className="fat">{t.macro.fat} <input name="fat" type="number" inputMode="decimal" step="any" min="0" required defaultValue={f.per100?.fat} /></label>
+            <legend>{perUnit ? t.perUnitLegend : t.per100Legend}</legend>
+            <label>kcal <input name="kcal" type="number" inputMode="decimal" step="any" min="0" required defaultValue={v('kcal')} autoFocus={!!f.name && !existing} /></label>
+            <label className="protein">{t.macro.protein} <input name="protein" type="number" inputMode="decimal" step="any" min="0" required defaultValue={v('protein')} /></label>
+            <label className="carbs">{t.macro.carbs} <input name="carbs" type="number" inputMode="decimal" step="any" min="0" required defaultValue={v('carbs')} /></label>
+            <label className="fat">{t.macro.fat} <input name="fat" type="number" inputMode="decimal" step="any" min="0" required defaultValue={v('fat')} /></label>
           </fieldset>
           <details open={!!(f.gramsPerUnit || f.package || f.minGrams || f.maxGrams || f.neverSuggest)}>
             <summary>{t.moreOptions}</summary>
             <fieldset>
               <label>{t.gramsPerUnit} <input name="gramsPerUnit" type="number" inputMode="decimal" step="any" min="0.1" placeholder={t.gramsPerUnitHint} defaultValue={f.gramsPerUnit} /></label>
+              <label className="check"><input name="perUnit" type="checkbox" checked={perUnit} onChange={e => setToggled({ of: food, on: e.target.checked })} /> {t.valuesPerUnit}</label>
               <label>{t.packageGrams} <input name="pkgGrams" type="number" inputMode="decimal" step="any" min="1" defaultValue={f.package?.grams} /></label>
               <label>{t.daysOpen} <input name="daysOpen" type="number" inputMode="numeric" min="1" defaultValue={f.package?.daysOpen} /></label>
               <label>{t.minGrams} <input name="minGrams" type="number" inputMode="decimal" step="any" min="0" defaultValue={f.minGrams} /></label>
@@ -117,12 +127,12 @@ export default function FoodsPage() {
               <span className="info">
                 <span className="name">{f.name}</span>
                 <span className="muted">
-                  {[t.per100, f.gramsPerUnit && t.perUnit(f.gramsPerUnit), f.package && t.packageInfo(f.package.grams, f.package.daysOpen), f.neverSuggest && t.noSuggestShort].filter(Boolean).join(' · ')}
+                  {[f.perUnit && f.gramsPerUnit ? t.perUnitLabel(f.gramsPerUnit) : t.per100, !f.perUnit && f.gramsPerUnit && t.perUnit(f.gramsPerUnit), f.package && t.packageInfo(f.package.grams, f.package.daysOpen), f.neverSuggest && t.noSuggestShort].filter(Boolean).join(' · ')}
                 </span>
-                <MacroBar m={f.per100} />
-                <MacroChips m={f.per100} />
+                <MacroBar m={labelMacros(f)} />
+                <MacroChips m={labelMacros(f)} />
               </span>
-              <span className="kcal"><b>{r0(f.per100.kcal)}</b> kcal</span>
+              <span className="kcal"><b>{r0(labelMacros(f).kcal)}</b> kcal</span>
             </button>
           </li>
         ))}

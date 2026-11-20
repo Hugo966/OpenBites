@@ -38,13 +38,13 @@ export function Adjuster({ title, meal, foods, missing, onApply, onClose }: {
   if (!meal) return <dialog ref={ref} className="sheet" onClose={onClose} />
   const now = mealTotal(foods, meal)
   const name = (id: string) => foods[id]?.name ?? '?'
-  const qty = (id: string, n: number) => `${n} ${foods[id]?.gramsPerUnit ? t.unit : 'g'}`
+  const qty = (c: Option['changes'][number], n: number) => `${n} ${foods[c.foodId]?.gramsPerUnit && !c.inGrams ? t.unit : 'g'}`
   const short = (k: (typeof MACROS)[number]) => (k === 'kcal' ? ' kcal' : ` ${t.short[k]}`)
 
   function describe(c: Option['changes'][number]) {
-    if (c.from === 0) return <><b className="plus">+</b> {name(c.foodId)} <b>{qty(c.foodId, c.to)}</b></>
+    if (c.from === 0) return <><b className="plus">+</b> {name(c.foodId)} <b>{qty(c, c.to)}</b></>
     if (c.to === 0) return <><b className="minus">−</b> {t.removeFood(name(c.foodId))}</>
-    return <>{name(c.foodId)} {qty(c.foodId, c.from)} → <b>{qty(c.foodId, c.to)}</b></>
+    return <>{name(c.foodId)} {qty(c, c.from)} → <b>{qty(c, c.to)}</b></>
   }
 
   return (

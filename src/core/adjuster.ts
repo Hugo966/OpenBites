@@ -10,7 +10,7 @@ export type Request = {
   limit?: number
 }
 
-export type Change = { foodId: string; from: number; to: number } // from 0 = add, to 0 = remove
+export type Change = { foodId: string; from: number; to: number; inGrams?: boolean } // from 0 = add, to 0 = remove
 export type Option = { changes: Change[]; delta: Macros; error: number; within: boolean }
 
 const GRAM_STEP = 5
@@ -30,7 +30,11 @@ function isValid(f: Food, amount: number, current: number): boolean {
   return g >= (f.minGrams ?? 0) && g <= (f.maxGrams ?? Infinity)
 }
 
-export function adjust(foods: FoodMap, items: Item[], req: Request): Option[] {
+export function adjust(allFoods: FoodMap, items: Item[], req: Request): Option[] {
+  // A food the meal has in grams is adjusted in grams
+  const asGrams = new Set(items.filter(i => i.inGrams).map(i => i.foodId))
+  const foods: FoodMap = Object.fromEntries(Object.entries(allFoods).map(([id, f]) =>
+    [id, asGrams.has(id) ? { ...f, gramsPerUnit: undefined } : f]))
   const tol = req.tolerance ?? MEAL_TOLERANCE
   const exclude = new Set(req.exclude)
   const fixed = MACROS.filter(k => req.target[k] !== undefined) as Key[]
@@ -38,7 +42,11 @@ export function adjust(foods: FoodMap, items: Item[], req: Request): Option[] {
   const T = fixed.map(k => req.target[k]!)
 
   const current: Record<string, number> = {}
-  for (const i of items) current[i.foodId] = (current[i.foodId] ?? 0) + i.amount
+  for (const i of items) {
+    const f = allFoods[i.foodId]
+    const amount = f && asGrams.has(i.foodId) ? grams(f, i.amount, i.inGrams) : i.amount
+    current[i.foodId] = (current[i.foodId] ?? 0) + amount
+  }
 
   // Variables: what is already in the meal + suggestable foods
   const vars = Object.values(foods).filter(f =>
@@ -55,7 +63,7 @@ export function adjust(foods: FoodMap, items: Item[], req: Request): Option[] {
 
   function evaluate(proposal: [Food, number][]) {
     if (!proposal.every(([f, q]) => isValid(f, q, cur(f)))) return
-    const changes = proposal.map(([f, q]) => ({ foodId: f.id, from: cur(f), to: q }))
+    const changes = proposal.map(([f, q]) => ({ foodId: f.id, from: cur(f), to: q, ...(asGrams.has(f.id) && { inGrams: true }) }))
     const key = changes.map(c => `${c.foodId}:${c.to}`).sort().join('|')
     if (seen.has(key)) return
     seen.add(key)
@@ -118,14 +126,15 @@ export function adjust(foods: FoodMap, items: Item[], req: Request): Option[] {
 
 export function apply(items: Item[], option: Option): Item[] {
   // Keeps the order; a food that appeared twice ends up as a single line with the new amount
-  const next = new Map(option.changes.map(c => [c.foodId, c.to]))
+  const next = new Map(option.changes.map(c => [c.foodId, c]))
+  const item = (c: Change): Item => ({ foodId: c.foodId, amount: c.to, ...(c.inGrams && { inGrams: true }) })
   const res: Item[] = []
   for (const i of items) {
-    if (!next.has(i.foodId)) res.push(i)
-    else if (!res.some(r => r.foodId === i.foodId) && next.get(i.foodId)! > 0)
-      res.push({ foodId: i.foodId, amount: next.get(i.foodId)! })
+    const c = next.get(i.foodId)
+    if (!c) res.push(i)
+    else if (!res.some(r => r.foodId === i.foodId) && c.to > 0) res.push(item(c))
   }
   for (const c of option.changes)
-    if (c.from === 0 && c.to > 0) res.push({ foodId: c.foodId, amount: c.to })
+    if (c.from === 0 && c.to > 0) res.push(item(c))
   return res
 }

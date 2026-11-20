@@ -94,3 +94,10 @@ test('among options within tolerance, the smallest edit wins over a huge one', (
 test('no fixed macros, no options', () => {
   expect(adjust(foods, meal, { target: {} })).toEqual([])
 })
+
+test('a unit food the meal has in grams is adjusted in grams', () => {
+  const items: Item[] = [{ foodId: 'egg', amount: 120, inGrams: true }]
+  const [best] = adjust(foods, items, { target: { protein: 2.5 }, exclude: Object.keys(foods).filter(id => id !== 'egg') })
+  expect(best.changes).toEqual([{ foodId: 'egg', from: 120, to: 140, inGrams: true }])
+  expect(apply(items, best)).toEqual([{ foodId: 'egg', amount: 140, inGrams: true }])
+})

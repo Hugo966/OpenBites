@@ -40,3 +40,8 @@ test('daily tolerance ±20 kcal / ±5 g', () => {
 test('a deleted food counts as zero', () => {
   expect(dayTotal(foods, { name: 'x', meals: [{ items: [{ foodId: 'nope', amount: 1 }] }] })).toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0 })
 })
+
+test('an item of a unit food can be in grams', () => {
+  const day: Day = { name: 'D', meals: [{ items: [{ foodId: 'egg', amount: 2 }, { foodId: 'egg', amount: 60, inGrams: true }] }] }
+  expect(dayTotal(foods, day).kcal).toBeCloseTo(150 * 1.8)
+})

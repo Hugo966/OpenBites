@@ -11,17 +11,21 @@ const combine = (a: Macros, b: Macros, f: (x: number, y: number) => number): Mac
 export const add = (a: Macros, b: Macros) => combine(a, b, (x, y) => x + y)
 export const subtract = (a: Macros, b: Macros) => combine(a, b, (x, y) => x - y)
 
-export const grams = (f: Food, amount: number) => (f.gramsPerUnit ? amount * f.gramsPerUnit : amount)
+export const grams = (f: Food, amount: number, inGrams?: boolean) =>
+  (f.gramsPerUnit && !inGrams ? amount * f.gramsPerUnit : amount)
 
-export function macrosOf(f: Food, amount: number): Macros {
-  const k = grams(f, amount) / 100
+export function macrosOf(f: Food, amount: number, inGrams?: boolean): Macros {
+  const k = grams(f, amount, inGrams) / 100
   return { kcal: f.per100.kcal * k, protein: f.per100.protein * k, carbs: f.per100.carbs * k, fat: f.per100.fat * k }
 }
 
 export function itemMacros(foods: FoodMap, item: Item): Macros {
   const f = foods[item.foodId]
-  return f ? macrosOf(f, item.amount) : ZERO // deleted food: counts as nothing
+  return f ? macrosOf(f, item.amount, item.inGrams) : ZERO // deleted food: counts as nothing
 }
+
+// Macros as the food was entered: per unit or per 100 g
+export const labelMacros = (f: Food) => (f.perUnit && f.gramsPerUnit ? macrosOf(f, 1) : f.per100)
 
 export const itemsTotal = (foods: FoodMap, items: Item[]) =>
   items.reduce((t, i) => add(t, itemMacros(foods, i)), ZERO)
