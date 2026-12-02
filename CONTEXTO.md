@@ -14,7 +14,7 @@ A personal weekly meal planner. You build a menu (any number of days × configur
 |---|---|---|
 | Code | GitHub `Hugo966/OpenBites` (public, branch `main`) | MIT license |
 | Hosting | Vercel, Hobby (free), project `open-bites` on Hugo's account (same account as his other site) | Auto-deploys every push to `main` → https://open-bites.vercel.app |
-| Database + auth | Supabase, free plan, project "OpenBites" (org hugogalvezs) | Magic-link email login. Table `objects` with RLS; function `keep_alive()` |
+| Database + auth | Supabase, free plan, project "OpenBites" in its own organization on a separate account (the free plan allows 2 active projects per account) | Magic-link email login. Table `objects` with RLS; function `keep_alive()` |
 | Keep-alive | GitHub Action `.github/workflows/keep-alive.yml`, 3×/day (02:17, 10:17, 18:17 UTC) | Free tier pauses after a week without *enough* activity; each run upserts a timestamp + does a read |
 
 ### Where the credentials live (never write their values here)
