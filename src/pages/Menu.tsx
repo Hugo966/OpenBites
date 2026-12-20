@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DAY_TOLERANCE, dayTotal, dominantMacro, isFreeDay, itemMacros, labelMacros, MACROS, mealTotal, subtract, withinTolerance } from '../core/macros'
+import { add, DAY_TOLERANCE, dayRange, dominantMacro, hasOptions, isFreeDay, itemMacros, itemsTotal, labelMacros, MACROS, mealOptions, mealRange, optionItems, type Range, rangeWithinTolerance, removeOption, setOptionItems, subtract, ZERO } from '../core/macros'
 import { analyzePackages } from '../core/packages'
-import type { DayType, Food, FoodMap, Macros, Meal, Menu } from '../core/types'
+import type { Day, DayType, Food, FoodMap, Item, Macros, Meal, Menu } from '../core/types'
 import { useObjects } from '../db'
 import { r0, thousands } from '../format'
 import { texts, useT } from '../i18n'
@@ -26,7 +26,7 @@ const storage = {
   set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* no storage available */ } },
 }
 
-type Cell = { d: number; m: number } // day index, meal row index
+type Cell = { d: number; m: number; o: number } // day index, meal row index, option index
 
 export default function MenuPage() {
   const { t } = useT()
@@ -46,6 +46,9 @@ export default function MenuPage() {
   const [newFood, setNewFood] = useState<Partial<Food> | null>(null)
   const [adjusting, setAdjusting] = useState<Cell | null>(null)
   const [shopping, setShopping] = useState(false)
+  // Copied cell, kept in memory rather than the system clipboard so pasting is one click
+  // and doesn't fight the Ctrl+V of the amount inputs
+  const [clip, setClip] = useState<Meal | null>(null)
 
   const saveNow = async (m: Menu) => {
     pending.current = null
@@ -69,10 +72,15 @@ export default function MenuPage() {
 
   function addFood(f: Food) {
     if (!addTo) return
-    const { d, m: row } = addTo
-    edit(m => { m.days[d].meals[row].items.push({ foodId: f.id, amount: f.gramsPerUnit ? 1 : 100 }) })
+    const { d, m: row, o } = addTo
+    edit(m => { optionItems(m.days[d].meals[row], o).push({ foodId: f.id, amount: f.gramsPerUnit ? 1 : 100 }) })
     setAddTo(null)
   }
+
+  // What the day adds up to with this option chosen. The other meals use their first option, so the
+  // adjuster's "what the day is missing" stays a single number to aim at.
+  const dayWith = (d: Day, row: number, o: number) =>
+    d.meals.reduce((t, m, i) => (m.free ? t : add(t, itemsTotal(foods, optionItems(m, i === row ? o : 0)))), ZERO)
 
   if (!menus.loaded) return null
   if (!menu) return (
@@ -87,7 +95,10 @@ export default function MenuPage() {
   const packages = analyzePackages(foods, menu)
   const wasteful = new Set(packages.filter(p => p.wasted > 1).map(p => p.foodId))
   const regularDays = menu.days.filter(d => !isFreeDay(d))
-  const average = regularDays.length ? regularDays.reduce((s, d) => s + dayTotal(foods, d).kcal, 0) / regularDays.length : 0
+  // With alternatives a day has no single total, so the average uses the middle of each day's range
+  const average = regularDays.length
+    ? regularDays.reduce((s, d) => { const r = dayRange(foods, d); return s + (r.min.kcal + r.max.kcal) / 2 }, 0) / regularDays.length
+    : 0
 
   return (
     <>
@@ -134,7 +145,7 @@ export default function MenuPage() {
                       <option value="">{dayTypes.items.length ? t.noGoal : t.noGoalHint}</option>
                       {dayTypes.items.map(dt => <option key={dt.id} value={dt.id}>{dt.name}</option>)}
                     </select>
-                    <DaySummary total={dayTotal(foods, day)} goal={typesById[day.dayTypeId ?? '']?.goal} free={isFreeDay(day)} />
+                    <DaySummary range={dayRange(foods, day)} goal={typesById[day.dayTypeId ?? '']?.goal} free={isFreeDay(day)} />
                   </div>
                 </th>
               ))}
@@ -159,9 +170,11 @@ export default function MenuPage() {
                 </th>
                 {menu.days.map((day, d) => (
                   <td key={d}>
-                    <MealCell title={mealName} meal={day.meals[row]} foods={foods} wasteful={wasteful}
-                      onAdd={() => setAddTo({ d, m: row })}
-                      onAdjust={() => setAdjusting({ d, m: row })}
+                    <MealCell title={mealName} meal={day.meals[row]} foods={foods} wasteful={wasteful} copied={!!clip}
+                      onAdd={o => setAddTo({ d, m: row, o })}
+                      onAdjust={o => setAdjusting({ d, m: row, o })}
+                      onCopy={() => setClip(structuredClone(day.meals[row]))}
+                      onPaste={() => edit(m => { m.days[d].meals[row] = structuredClone(clip!) })}
                       onChange={fn => edit(m => fn(m.days[d].meals[row]))} />
                   </td>
                 ))}
@@ -182,13 +195,15 @@ export default function MenuPage() {
 
       {(() => {
         const day = adjusting && menu.days[adjusting.d]
+        const meal = day && day.meals[adjusting.m]
         const goal = day && !isFreeDay(day) ? typesById[day.dayTypeId ?? '']?.goal : undefined
+        const alt = meal && meal.alts ? ` ${letter(adjusting.o)}` : ''
         return (
           <Adjuster foods={foods} onClose={() => setAdjusting(null)}
-            title={day ? `${menu.mealNames[adjusting.m].toLowerCase()} · ${day.name}` : ''}
-            meal={day ? day.meals[adjusting.m] : null}
-            missing={day && goal ? subtract(goal, dayTotal(foods, day)) : undefined}
-            onApply={items => edit(m => { m.days[adjusting!.d].meals[adjusting!.m].items = items })} />
+            title={day ? `${menu.mealNames[adjusting.m].toLowerCase()}${alt} · ${day.name}` : ''}
+            items={meal ? optionItems(meal, adjusting.o) : null}
+            missing={day && goal ? subtract(goal, dayWith(day, adjusting.m, adjusting.o)) : undefined}
+            onApply={items => edit(m => setOptionItems(m.days[adjusting!.d].meals[adjusting!.m], adjusting!.o, items))} />
         )
       })()}
       {/* Creating a food closes the picker but keeps the target cell until the food is saved */}
@@ -201,22 +216,31 @@ export default function MenuPage() {
   )
 }
 
-function DaySummary({ total, goal, free }: { total: Macros; goal?: Macros; free: boolean }) {
+function DaySummary({ range, goal, free }: { range: Range; goal?: Macros; free: boolean }) {
   const { t } = useT()
-  if (free) return <div className="day-summary free"><b>{thousands(total.kcal)}</b> kcal · {t.freeDay}</div>
-  if (!goal) return <div className="day-summary"><b>{thousands(total.kcal)}</b> kcal<MacroChips m={total} /></div>
-  const ok = withinTolerance(total, goal, DAY_TOLERANCE)
-  const pct = Math.min(100, (total.kcal / (goal.kcal || 1)) * 100)
+  const { min, max } = range
+  const span = hasOptions(range)
+  const kcal = span ? `${thousands(min.kcal)}–${thousands(max.kcal)}` : thousands(min.kcal)
+
+  if (free) return <div className="day-summary free"><b>{kcal}</b> kcal · {t.freeDay}</div>
+  if (!goal) return <div className="day-summary"><b>{kcal}</b> kcal<MacroChips m={min} max={max} /></div>
+  const ok = rangeWithinTolerance(range, goal, DAY_TOLERANCE)
+  const pct = (v: number) => Math.min(100, (v / (goal.kcal || 1)) * 100)
   return (
     <div className={`day-summary ${ok ? 'ok' : ''}`}>
-      <div><b>{thousands(total.kcal)}</b> / {thousands(goal.kcal)} kcal {ok && '✓'}</div>
-      <div className="progress"><span style={{ width: `${pct}%` }} /></div>
+      <div><b>{kcal}</b> / {thousands(goal.kcal)} kcal {ok && '✓'}</div>
+      <div className="progress">
+        <span style={{ width: `${pct(min.kcal)}%` }} />
+        {span && <span className="maybe" style={{ width: `${pct(max.kcal) - pct(min.kcal)}%` }} />}
+      </div>
       <div className="vs">
         {MACROS.slice(1).map(k => {
-          const diff = total[k] - goal[k]
+          // The option that strays furthest from the goal is the one worth showing
+          const diff = Math.abs(max[k] - goal[k]) >= Math.abs(min[k] - goal[k]) ? max[k] - goal[k] : min[k] - goal[k]
+          const wide = max[k] - min[k] > 0.05
           return (
             <span key={k} className={k} title={diff > 0 ? t.over(Math.abs(r0(diff))) : t.under(Math.abs(r0(diff)))}>
-              <b>{r0(total[k])}</b>/{r0(goal[k])}
+              <b>{wide ? `${r0(min[k])}–${r0(max[k])}` : r0(min[k])}</b>/{r0(goal[k])}
               {Math.abs(diff) > DAY_TOLERANCE[k] && <small>{diff > 0 ? '+' : '−'}{Math.abs(r0(diff))}</small>}
             </span>
           )
@@ -226,52 +250,110 @@ function DaySummary({ total, goal, free }: { total: Macros; goal?: Macros; free:
   )
 }
 
-function MealCell({ title, meal, foods, wasteful, onAdd, onAdjust, onChange }: {
+const letter = (o: number) => String.fromCharCode(65 + o)
+
+function MealCell({ title, meal, foods, wasteful, copied, onAdd, onAdjust, onCopy, onPaste, onChange }: {
   title: string
   meal: Meal
   foods: FoodMap
   wasteful: Set<string>
-  onAdd: () => void
-  onAdjust: () => void
+  copied: boolean // something is on the clipboard, so this cell can be pasted over
+  onAdd: (o: number) => void
+  onAdjust: (o: number) => void
+  onCopy: () => void
+  onPaste: () => void
   onChange: (f: (m: Meal) => void) => void
 }) {
   const { t } = useT()
-  const total = mealTotal(foods, meal)
+  const options = mealOptions(meal)
+  const many = options.length > 1
+  const { min, max } = mealRange(foods, meal)
+  // Reordering by dragging the food name. Both live here, so a drag never crosses to another cell.
+  const [drag, setDrag] = useState<{ o: number; i: number } | null>(null)
+  const [over, setOver] = useState<{ o: number; i: number } | null>(null)
+
+  // Add and adjust belong to one option: with alternatives they sit inside each one, otherwise in the footer
+  const actions = (items: Item[], o: number) => (
+    <>
+      <button className="add" onClick={() => onAdd(o)}><Icon n="plus" size={16} /> {t.add}</button>
+      {items.length > 0 && <button className="add" onClick={() => onAdjust(o)}
+        aria-label={t.adjustX(title)} title={t.adjustMacros}><Icon n="adjust" size={16} /></button>}
+    </>
+  )
+
   return (
     <div className={`cell ${meal.free ? 'is-free' : ''}`}>
       <div className="cell-title">{title}</div>
       {meal.free
-        ? <div className="free-label">{t.freeMeal}</div>
-        : meal.items.map((it, i) => {
-          const f = foods[it.foodId]
-          const units = !!f?.gramsPerUnit && !it.inGrams
-          return (
-            <div className="item" key={i}>
-              <span className={`dot ${f ? dominantMacro(f.per100) : ''}`} />
-              <span className={`item-name ${wasteful.has(it.foodId) ? 'warn' : ''}`}
-                title={wasteful.has(it.foodId) && f ? t.wasteTitle(f.name) : f?.name}>{f?.name ?? t.deletedFood}</span>
-              <AmountInput value={it.amount} step={units ? 1 : 5}
-                onChange={v => onChange(m => { m.items[i].amount = v })} />
-              {f?.gramsPerUnit
-                ? <button className="unit switch" title={t.switchUnit} aria-label={t.switchUnit}
-                  onClick={() => onChange(m => {
-                    const x = m.items[i], g = f.gramsPerUnit!
-                    x.amount = units ? Math.round(x.amount * g) : Math.max(1, Math.round(x.amount / g))
-                    x.inGrams = units || undefined
-                  })}>{units ? t.unit : 'g'}</button>
-                : <span className="unit">g</span>}
-              <span className="item-kcal">{r0(itemMacros(foods, it).kcal)}</span>
-              <button className="remove" aria-label={t.removeX(f?.name ?? t.aFood)}
-                onClick={() => onChange(m => { m.items.splice(i, 1) })}><Icon n="close" size={14} /></button>
-            </div>
-          )
-        })}
+        ? <div className="free-label"><Icon n="cheat" size={26} /> {t.freeMeal}</div>
+        : options.map((items, o) => (
+          <div className={`option-group ${many ? 'alt' : ''}`} key={o}>
+            {many && (
+              <div className="option-head">
+                <span className="option-tag">{letter(o)}</span>
+                <span className="option-kcal">{r0(itemsTotal(foods, items).kcal)} kcal</span>
+                <button className="icon-btn mini" aria-label={t.removeOption(letter(o))} title={t.removeOption(letter(o))}
+                  onClick={() => onChange(m => removeOption(m, o))}><Icon n="trash" size={14} /></button>
+              </div>
+            )}
+            {items.map((it, i) => {
+              const f = foods[it.foodId]
+              const units = !!f?.gramsPerUnit && !it.inGrams
+              const sameList = (c: typeof drag) => c?.o === o
+              return (
+                <div key={i}
+                  className={`item ${drag?.o === o && drag.i === i ? 'dragging' : ''} ${over?.o === o && over.i === i ? 'over' : ''}`}
+                  onDragOver={e => { if (sameList(drag) && drag!.i !== i) { e.preventDefault(); setOver({ o, i }) } }}
+                  onDragLeave={() => setOver(null)}
+                  onDrop={e => {
+                    e.preventDefault()
+                    setOver(null)
+                    if (!sameList(drag) || drag!.i === i) return
+                    // Pull it out first, then drop it into the slot it was dragged onto
+                    onChange(m => {
+                      const arr = optionItems(m, o)
+                      const [moved] = arr.splice(drag!.i, 1)
+                      arr.splice(i, 0, moved)
+                    })
+                  }}>
+                  <span className={`dot ${f ? dominantMacro(f.per100) : ''}`} />
+                  <span className={`item-name ${wasteful.has(it.foodId) ? 'warn' : ''}`} draggable
+                    onDragStart={e => { setDrag({ o, i }); e.dataTransfer.effectAllowed = 'move' }}
+                    onDragEnd={() => { setDrag(null); setOver(null) }}
+                    title={wasteful.has(it.foodId) && f ? t.wasteTitle(f.name) : f?.name}>{f?.name ?? t.deletedFood}</span>
+                  <AmountInput value={it.amount} step={units ? 1 : 5}
+                    onChange={v => onChange(m => { optionItems(m, o)[i].amount = v })} />
+                  {f?.gramsPerUnit
+                    ? <button className="unit switch" title={t.switchUnit} aria-label={t.switchUnit}
+                      onClick={() => onChange(m => {
+                        const x = optionItems(m, o)[i], g = f.gramsPerUnit!
+                        x.amount = units ? Math.round(x.amount * g) : Math.max(1, Math.round(x.amount / g))
+                        x.inGrams = units || undefined
+                      })}>{units ? t.unit : 'g'}</button>
+                    : <span className="unit">g</span>}
+                  <span className="item-kcal">{r0(itemMacros(foods, it).kcal)}</span>
+                  <button className="remove" aria-label={t.removeX(f?.name ?? t.aFood)}
+                    onClick={() => onChange(m => { optionItems(m, o).splice(i, 1) })}><Icon n="close" size={14} /></button>
+                </div>
+              )
+            })}
+            {many && <div className="option-actions">{actions(items, o)}</div>}
+          </div>
+        ))}
       <div className="cell-footer">
-        {!meal.free && <button className="add" onClick={onAdd}><Icon n="plus" size={16} /> {t.add}</button>}
-        {!meal.free && meal.items.length > 0 && <button className="add" onClick={onAdjust} aria-label={t.adjustX(title)} title={t.adjustMacros}><Icon n="adjust" size={16} /></button>}
+        {!meal.free && !many && actions(meal.items, 0)}
+        {!meal.free && <button className="add" title={t.addOptionHint} onClick={() => onChange(m => { (m.alts ??= []).push([]) })}>
+          <Icon n="plus" size={16} /> {t.addOption}
+        </button>}
         <button className={`free-toggle ${meal.free ? 'active' : ''}`} aria-pressed={!!meal.free}
-          onClick={() => onChange(m => { m.free = !m.free || undefined })}>{t.free}</button>
-        {!meal.free && meal.items.length > 0 && <span className="cell-total">{r0(total.kcal)} kcal</span>}
+          onClick={() => onChange(m => { m.free = !m.free || undefined })}><Icon n="cheat" size={12} /> {t.free}</button>
+        {(meal.free || options.some(o => o.length > 0)) && (
+          <button className="icon-btn mini" aria-label={t.copyMeal} title={t.copyMeal} onClick={onCopy}><Icon n="copy" size={14} /></button>
+        )}
+        {copied && <button className="icon-btn mini paste" aria-label={t.pasteMeal} title={t.pasteMeal} onClick={onPaste}><Icon n="paste" size={14} /></button>}
+        {!meal.free && max.kcal > 0 && (
+          <span className="cell-total">{min.kcal === max.kcal ? r0(min.kcal) : `${r0(min.kcal)}–${r0(max.kcal)}`} kcal</span>
+        )}
       </div>
     </div>
   )

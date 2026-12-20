@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { adjust, apply, type Option } from '../core/adjuster'
-import { MACROS, MEAL_TOLERANCE, mealTotal } from '../core/macros'
-import type { FoodMap, Item, Macros, Meal } from '../core/types'
+import { itemsTotal, MACROS, MEAL_TOLERANCE } from '../core/macros'
+import type { FoodMap, Item, Macros } from '../core/types'
 import { r0 } from '../format'
 import { useT } from '../i18n'
 import { Icon } from '../ui'
@@ -9,9 +9,9 @@ import { Icon } from '../ui'
 const UNIT = { kcal: 'kcal', protein: 'g', carbs: 'g', fat: 'g' } as const
 const signed = (n: number) => { const v = r0(n); return (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v) }
 
-export function Adjuster({ title, meal, foods, missing, onApply, onClose }: {
+export function Adjuster({ title, items, foods, missing, onApply, onClose }: {
   title: string
-  meal: Meal | null // null = closed
+  items: Item[] | null // null = closed; one option of a meal
   foods: FoodMap
   missing?: Macros // what the day is missing to reach its goal
   onApply: (items: Item[]) => void
@@ -24,19 +24,19 @@ export function Adjuster({ title, meal, foods, missing, onApply, onClose }: {
   const [tol, setTol] = useState<Macros>(MEAL_TOLERANCE)
 
   useEffect(() => {
-    if (meal && !ref.current?.open) { setTarget({}); setExclude([]); ref.current?.showModal() }
-    if (!meal) ref.current?.close()
-  }, [meal])
+    if (items && !ref.current?.open) { setTarget({}); setExclude([]); ref.current?.showModal() }
+    if (!items) ref.current?.close()
+  }, [items])
 
   const request: Partial<Macros> = useMemo(() => Object.fromEntries(
     Object.entries(target).filter(([, v]) => v !== '' && !isNaN(Number(v))).map(([k, v]) => [k, Number(v)])), [target])
 
   const options = useMemo(
-    () => (meal ? adjust(foods, meal.items, { target: request, tolerance: tol, exclude }) : []),
-    [meal, foods, request, tol, exclude])
+    () => (items ? adjust(foods, items, { target: request, tolerance: tol, exclude }) : []),
+    [items, foods, request, tol, exclude])
 
-  if (!meal) return <dialog ref={ref} className="sheet" onClose={onClose} />
-  const now = mealTotal(foods, meal)
+  if (!items) return <dialog ref={ref} className="sheet" onClose={onClose} />
+  const now = itemsTotal(foods, items)
   const name = (id: string) => foods[id]?.name ?? '?'
   const qty = (c: Option['changes'][number], n: number) => `${n} ${foods[c.foodId]?.gramsPerUnit && !c.inGrams ? t.unit : 'g'}`
   const short = (k: (typeof MACROS)[number]) => (k === 'kcal' ? ' kcal' : ` ${t.short[k]}`)
@@ -101,7 +101,7 @@ export function Adjuster({ title, meal, foods, missing, onApply, onClose }: {
                 {MACROS.map(k => (
                   <span key={k} className={`${k} ${k in request ? 'fixed' : ''}`}>{signed(o.delta[k])}{short(k)}</span>
                 ))}
-                <button className="primary" onClick={() => { onApply(apply(meal.items, o)); onClose() }}>
+                <button className="primary" onClick={() => { onApply(apply(items, o)); onClose() }}>
                   {o.within ? '✓ ' : ''}{t.apply}
                 </button>
               </div>

@@ -1,4 +1,4 @@
-import { grams } from './macros'
+import { grams, mealOptions } from './macros'
 import type { FoodMap, Menu } from './types'
 
 export type PackageUsage = {
@@ -14,11 +14,14 @@ export type PackageUsage = {
 const CYCLES = 60 // the menu repeats; the first cycle is only a warm-up
 
 // Uses of each food in order: menu day and grams. Free meals don't count.
+// Every option of a meal counts: you can't know which one you'll fancy, so you have to have all of them in.
+// ponytail: that also makes the waste simulation assume you eat all the options, so its warnings are
+// pessimistic for meals with alternatives. Weighting them by probability needs a real model of what you pick.
 function usesByFood(foods: FoodMap, menu: Menu) {
   const uses: Record<string, { day: number; g: number }[]> = {}
   menu.days.forEach((d, day) => d.meals.forEach(m => {
     if (m.free) return
-    for (const it of m.items) {
+    for (const it of mealOptions(m).flat()) {
       const f = foods[it.foodId]
       if (!f || it.amount <= 0) continue
       ;(uses[f.id] ??= []).push({ day, g: grams(f, it.amount, it.inGrams) })

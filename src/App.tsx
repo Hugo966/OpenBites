@@ -5,7 +5,7 @@ import { useT } from './i18n'
 import FoodsPage from './pages/Foods'
 import GoalsPage from './pages/Goals'
 import MenuPage from './pages/Menu'
-import { Icon, LangToggle } from './ui'
+import { Icon, LangToggle, ThemeToggle } from './ui'
 
 const SECTIONS = [
   { id: 'menu', icon: 'menu', Page: MenuPage },
@@ -39,6 +39,7 @@ export default function App() {
           </button>
         ))}
         <LangToggle className="nav-lang" />
+        <ThemeToggle />
         <button className="logout" onClick={() => supabase.auth.signOut()}>
           <Icon n="logout" /> <span>{t.logout}</span>
         </button>
@@ -62,6 +63,7 @@ function Login() {
   return (
     <main className="login">
       <LangToggle className="login-lang" />
+      <ThemeToggle className="login-lang login-theme" />
       <img src="/favicon.svg" alt="" width="56" height="56" />
       <h1>OpenBites</h1>
       <p className="muted">{t.tagline}</p>

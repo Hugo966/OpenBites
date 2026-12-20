@@ -22,7 +22,9 @@ export type DayType = { id: string; name: string; goal: Macros }
 
 // Grid: menu.mealNames are the rows (Breakfast, Lunch…); every day has one meal per row, same index.
 // An empty meal = that day doesn't have that meal.
-export type Meal = { free?: boolean; items: Item[] }
+// A meal can offer alternatives you choose between when you eat ("banana + walnuts" or "cottage cheese + kiwi"),
+// so the menu stays static and the day counts as a range. items is the first option, alts holds the rest.
+export type Meal = { free?: boolean; items: Item[]; alts?: Item[][] }
 export type Day = { name: string; dayTypeId?: string; meals: Meal[] }
 export type Menu = { id: string; name: string; mealNames: string[]; days: Day[] }
 
