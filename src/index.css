@@ -221,10 +221,14 @@ label.check { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
 .unit { width: 16px; color: var(--muted); font-size: .75rem; }
 .unit.switch { width: 20px; padding: 0; text-align: left; color: var(--accent); font-weight: 700; text-decoration: underline dotted; text-underline-offset: 2px; }
 .item-kcal { width: 34px; text-align: right; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
-.remove { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--muted); opacity: 0; }
-.item:hover .remove, .remove:focus-visible { opacity: 1; }
-@media (hover: none) { .remove { opacity: .6; } }
+.remove, .move { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--muted); opacity: 0; }
+.move { width: 18px; }
+.item:hover :is(.remove, .move), :is(.remove, .move):focus-visible { opacity: 1; }
+@media (hover: none) { .remove, .move { opacity: .6; } }
 .remove:hover { color: var(--danger); }
+.move:hover { color: var(--accent); }
+/* Kept in the layout so the row doesn't shift at the ends of the list */
+.move:disabled { visibility: hidden; }
 .cell-footer { margin-top: auto; display: flex; align-items: center; gap: 6px; padding-top: 4px; }
 .add { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 700; color: var(--accent); padding: 4px 6px; border-radius: 8px; }
 .add:hover { background: var(--accent-soft); }

@@ -271,6 +271,12 @@ function MealCell({ title, meal, foods, wasteful, copied, onAdd, onAdjust, onCop
   // Reordering by dragging the food name. Both live here, so a drag never crosses to another cell.
   const [drag, setDrag] = useState<{ o: number; i: number } | null>(null)
   const [over, setOver] = useState<{ o: number; i: number } | null>(null)
+  // Dragging doesn't exist on touch and can't be done with a keyboard, so every row also has arrows
+  const move = (o: number, i: number, by: number) => onChange(m => {
+    const arr = optionItems(m, o)
+    const [moved] = arr.splice(i, 1)
+    arr.splice(i + by, 0, moved)
+  })
 
   // Add and adjust belong to one option: with alternatives they sit inside each one, otherwise in the footer
   const actions = (items: Item[], o: number) => (
@@ -332,6 +338,10 @@ function MealCell({ title, meal, foods, wasteful, copied, onAdd, onAdjust, onCop
                       })}>{units ? t.unit : 'g'}</button>
                     : <span className="unit">g</span>}
                   <span className="item-kcal">{r0(itemMacros(foods, it).kcal)}</span>
+                  <button className="move" disabled={i === 0} aria-label={t.moveUp} title={t.moveUp}
+                    onClick={() => move(o, i, -1)}><Icon n="up" size={14} /></button>
+                  <button className="move" disabled={i === items.length - 1} aria-label={t.moveDown} title={t.moveDown}
+                    onClick={() => move(o, i, 1)}><Icon n="down" size={14} /></button>
                   <button className="remove" aria-label={t.removeX(f?.name ?? t.aFood)}
                     onClick={() => onChange(m => { optionItems(m, o).splice(i, 1) })}><Icon n="close" size={14} /></button>
                 </div>
