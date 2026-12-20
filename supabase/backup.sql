@@ -1,7 +1,7 @@
 -- Run in Supabase > SQL Editor (safe to re-run).
 -- Returns every row of `objects` with the owner's email instead of its user_id, so a restore still
 -- works if the project is recreated and the user ids change. A scheduled Action in the private
--- openbites-backup repo calls this and commits the result as one JSON file per date.
+-- openbites-backup repo calls this and commits the result over openbites.json.
 -- Only service_role may execute it: it reads every user's rows and joins auth.users, so the key
 -- that calls it bypasses RLS and must never live in the public repo.
 create or replace function backup_rows() returns jsonb
