@@ -293,3 +293,24 @@ label.check { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
 .shopping-list .qty { text-align: right; font-size: .9rem; }
 .shopping-list .qty small { display: block; color: var(--muted); }
 .shopping-list li.done .item-name, .shopping-list li.done .qty { text-decoration: line-through; opacity: .5; }
+
+/* Full view: the whole menu on one screen, to photograph it. Font size is set by Sheet.tsx to fit. */
+.sheet-view { position: fixed; inset: 0; z-index: 50; overflow: hidden; background: var(--card); color: var(--fg); padding: .6em; line-height: 1.25; }
+.sheet-view table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; }
+.sheet-view th, .sheet-view td { border: 1px solid var(--line); padding: .35em .45em; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+.sheet-view thead th { background: var(--bg); }
+.sheet-view tbody th { width: 7em; background: var(--bg); font-weight: 800; }
+.sheet-name { font-size: 1.25em; font-weight: 800; vertical-align: middle !important; }
+.sheet-day { font-size: 1.15em; font-weight: 800; }
+.sheet-kcal { font-weight: 700; }
+.sheet-macros, .sheet-total { font-weight: 500; color: var(--muted); font-size: .9em; }
+.sheet-total { margin-top: .3em; border-top: 1px dashed var(--line); padding-top: .2em; }
+.sheet-view ul { margin: 0; padding: 0; list-style: none; }
+.sheet-view li b { font-variant-numeric: tabular-nums; }
+.sheet-option { display: flex; gap: .3em; }
+.sheet-option + .sheet-option { margin-top: .25em; padding-top: .25em; border-top: 1px dotted var(--line); }
+.sheet-tag { flex: none; font-weight: 800; color: var(--accent); }
+.sheet-free { color: var(--muted); font-weight: 800; text-align: center !important; vertical-align: middle !important; }
+.sheet-close { position: absolute; top: .3em; right: .3em; opacity: .5; }
+.sheet-close:hover { opacity: 1; }
+body:has(.sheet-view) { overflow: hidden; }

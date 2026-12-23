@@ -8,6 +8,7 @@ import { texts, useT } from '../i18n'
 import { Icon, MacroChips } from '../ui'
 import { Adjuster } from './Adjuster'
 import { FoodDialog } from './Foods'
+import { MenuSheet } from './Sheet'
 import { PackageWarnings, ShoppingDialog } from './Shopping'
 
 const emptyMeals = (n: number): Meal[] => Array.from({ length: n }, () => ({ items: [] }))
@@ -46,6 +47,7 @@ export default function MenuPage() {
   const [newFood, setNewFood] = useState<Partial<Food> | null>(null)
   const [adjusting, setAdjusting] = useState<Cell | null>(null)
   const [shopping, setShopping] = useState(false)
+  const [sheet, setSheet] = useState(false)
   // Copied cell, kept in memory rather than the system clipboard so pasting is one click
   // and doesn't fight the Ctrl+V of the amount inputs
   const [clip, setClip] = useState<Meal | null>(null)
@@ -111,6 +113,7 @@ export default function MenuPage() {
           </select>
         )}
         <div className="menu-actions">
+          <button className="secondary" onClick={() => setSheet(true)}><Icon n="grid" size={18} /> {t.fullView}</button>
           <button className="secondary" onClick={() => setShopping(true)}><Icon n="cart" size={18} /> {t.shopping}</button>
           <button className="secondary" onClick={() => create(newMenu())}><Icon n="plus" size={18} /> {t.newMenu}</button>
           <button className="secondary" onClick={() => create({ ...structuredClone(menu), id: crypto.randomUUID(), name: t.copyOf(menu.name) })}><Icon n="copy" size={18} /> {t.duplicate}</button>
@@ -209,6 +212,7 @@ export default function MenuPage() {
       {/* Creating a food closes the picker but keeps the target cell until the food is saved */}
       <FoodPicker open={!!addTo && !newFood} foods={foodList.items} onPick={addFood}
         onCreate={name => setNewFood({ name })} onClose={() => !newFood && setAddTo(null)} />
+      {sheet && <MenuSheet menu={menu} foods={foods} dayTypes={typesById} onClose={() => setSheet(false)} />}
       <ShoppingDialog open={shopping} menu={menu} foods={foods} onClose={() => setShopping(false)} />
       <FoodDialog food={newFood} onClose={() => { setNewFood(null); setAddTo(null) }}
         onSave={async f => { await foodList.save(f); addFood(f) }} />
